@@ -539,6 +539,8 @@
             font-size: 0.8rem; font-weight: 700; margin-right: 14px; vertical-align: middle;
         }
         .pname { font-weight: 700; vertical-align: middle; }
+        .pname-wrap { display: inline-flex; flex-direction: column; vertical-align: middle; }
+        .placings { font-size: 0.75rem; color: var(--gold-600); white-space: normal; line-height: 1.25; }
 
         .c-rate { min-width: 260px; }
         .rate-cell { display: flex; align-items: center; gap: 18px; }
@@ -636,7 +638,6 @@
         .wsoqp-rule { border: 0; border-top: 1px solid rgba(255, 255, 255, 0.25); margin: 16px auto; max-width: 90%; }
         .wsoqp-event { color: var(--gold-500); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
         .wsoqp-tag { font-family: var(--serif); font-style: italic; font-size: 1.15rem; margin: 8px 0; }
-        .wsoqp-fine { color: var(--gold-500); font-size: 0.8rem; }
 
         /* ===== Responsive ===== */
         @media (max-width: 960px) {
@@ -742,7 +743,6 @@
             <hr class="wsoqp-rule">
             <p class="wsoqp-event">The December Showdown</p>
             <p class="wsoqp-tag">Questionable calls. Unquestionable wings.</p>
-            <p class="wsoqp-fine">No Vegas. No outsiders. Just Dudes.</p>
         </section>
 
         <div class="title-row"><h1>The race for bragging rights</h1></div>
@@ -1694,6 +1694,29 @@
             return badges;
         }
 
+        // For every finished year (before the current one): who won the season (top wins, ties share it)
+        // and who came second (the next group down). Returns Map nameKey -> { won: [years], second: [years] }.
+        function computeSeasonPlacings(results, now) {
+            const currentYear = (now || new Date()).getFullYear();
+            const placings = new Map();
+            const add = (player, field, year) => {
+                const key = nameKey(player);
+                if (!placings.has(key)) placings.set(key, { won: [], second: [] });
+                placings.get(key)[field].push(year);
+            };
+            const played = dropFutureGames(results, now);
+            getYearsInData(played).filter(y => y < currentYear).sort((a, b) => a - b).forEach(year => {
+                const ranked = calculateRankings(filterResultsByTimeWindow(played, String(year))).filter(r => r.wins > 0);
+                if (!ranked.length) return;
+                const same = (a, b) => a.wins === b.wins && a.winRate === b.winRate;
+                const winners = ranked.filter(r => same(r, ranked[0]));
+                winners.forEach(r => add(r.player, 'won', year));
+                const rest = ranked.filter(r => !winners.includes(r));
+                if (rest.length) rest.filter(r => same(r, rest[0])).forEach(r => add(r.player, 'second', year));
+            });
+            return placings;
+        }
+
         // ===== LOGIC:END =====
 
         // --- Leaderboard UI ---
@@ -1892,6 +1915,8 @@
             // Standings (ranking calculation is unchanged)
             const rankings = calculateRankings(results);
             const badges = computeBadges(rankings, highlights, windowValue);
+            // All-time view only: list the seasons each player won or came second.
+            const placings = windowValue === 'alltime' ? computeSeasonPlacings(allResults) : null;
             const body = $('leaderboardBody');
             body.innerHTML = '';
             $('standingsEmpty').style.display = rankings.length ? 'none' : 'block';
@@ -1910,9 +1935,15 @@
                 const badgeCell = badge
                     ? `<span class="badge ${badge.kind === 'leader' ? 'leader' : ''}">${badge.kind === 'leader' ? CROWN_SVG : ''}${esc(badge.text)}</span>`
                     : '<span class="no-badge" aria-label="No badge">—</span>';
+                const p = placings && placings.get(nameKey(rank.player));
+                const placingParts = [];
+                if (p && p.won.length) placingParts.push(`Won ${p.won.join(', ')}`);
+                if (p && p.second.length) placingParts.push(`2nd ${p.second.join(', ')}`);
+                const placingHtml = placingParts.length
+                    ? `<span class="placings">${esc(placingParts.join(' · '))}</span>` : '';
                 row.innerHTML = `
                     <td class="c-rank">${rankCell}</td>
-                    <td class="c-player"><span class="avatar" aria-hidden="true">${esc(initial.toUpperCase())}</span><span class="pname">${esc(rank.player)}</span></td>
+                    <td class="c-player"><span class="avatar" aria-hidden="true">${esc(initial.toUpperCase())}</span><span class="pname-wrap"><span class="pname">${esc(rank.player)}</span>${placingHtml}</span></td>
                     <td class="c-num wins">${rank.wins.toFixed(1)}</td>
                     <td class="c-num">${rank.games}</td>
                     <td class="c-rate">${rateCell}</td>
