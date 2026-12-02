@@ -623,6 +623,20 @@
         .clock-mini { margin-left: auto; color: #ffd700; font-variant-numeric: tabular-nums; font-size: 1.15rem; }
         .clock-panel .blind-timer { margin-bottom: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 
+        /* December WSOQP banner */
+        .wsoqp-banner[hidden] { display: none; }
+        .wsoqp-banner {
+            background: var(--green-900); color: #fff; border-radius: 12px; padding: 22px 20px;
+            text-align: center; margin-bottom: 22px;
+        }
+        .wsoqp-kicker { color: var(--gold-500); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
+        .wsoqp-title { font-family: var(--serif); color: var(--gold-500); font-size: 2.2rem; margin: 6px 0 2px; }
+        .wsoqp-sub { font-family: var(--serif); font-size: 1.25rem; font-weight: 700; }
+        .wsoqp-rule { border: 0; border-top: 1px solid rgba(255, 255, 255, 0.25); margin: 16px auto; max-width: 90%; }
+        .wsoqp-event { color: var(--gold-500); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+        .wsoqp-tag { font-family: var(--serif); font-style: italic; font-size: 1.15rem; margin: 8px 0; }
+        .wsoqp-fine { color: var(--gold-500); font-size: 0.8rem; }
+
         /* ===== Responsive ===== */
         @media (max-width: 960px) {
             .highlights { grid-template-columns: 1fr; }
@@ -719,6 +733,16 @@
             </div>
         </div>
         </details>
+
+        <section class="wsoqp-banner" id="wsoqpBanner" aria-label="World Series of Questionable Poker" hidden>
+            <p class="wsoqp-kicker">&spades; The Poker Dudes present &spades;</p>
+            <h2 class="wsoqp-title">WSOQP <span id="wsoqpYear"></span></h2>
+            <p class="wsoqp-sub">World Series of Questionable Poker</p>
+            <hr class="wsoqp-rule">
+            <p class="wsoqp-event">The December Showdown</p>
+            <p class="wsoqp-tag">Questionable calls. Unquestionable wings.</p>
+            <p class="wsoqp-fine">No Vegas. No outsiders. Just Dudes.</p>
+        </section>
 
         <div class="title-row"><h1>The race for bragging rights</h1></div>
         <p class="summary" id="summaryLine" aria-live="polite"></p>
@@ -1629,18 +1653,24 @@
         // leader > win streak > latest winner > wins behind (2nd place only) > just getting started.
         // (Active streaks only ever belong to latest winners, so the streak badge must outrank the
         // latest-winner badge or it could never appear.)
-        function computeBadges(rankings, highlights, windowValue) {
+        function computeBadges(rankings, highlights, windowValue, now) {
             const badges = rankings.map(() => null);
             if (!rankings.length) return badges;
             const top = rankings[0];
             const tiedLeaders = rankings.filter(r => r.wins === top.wins && r.winRate === top.winRate);
-            const base = 'Season';
             const latest = highlights.latest;
+            // A finished (past) year crowns a season winner; the current year only has a leader.
+            const year = /^\d{4}$/.test(String(windowValue)) ? parseInt(windowValue, 10) : null;
+            const currentYear = (now || new Date()).getFullYear();
+            const seasonOver = year !== null && year < currentYear;
+            const base = year === null ? 'All-time' : 'Season';
+            const solo = seasonOver ? 'winner' : 'leader';
+            const shared = seasonOver ? 'co-winner' : 'co-leader';
 
             rankings.forEach((r, i) => {
                 const key = nameKey(r.player);
                 if (r.wins > 0 && tiedLeaders.includes(r)) {
-                    badges[i] = { text: tiedLeaders.length > 1 ? `${base} co-leader` : `${base} leader`, kind: 'leader' };
+                    badges[i] = { text: `${base} ${tiedLeaders.length > 1 ? shared : solo}`, kind: 'leader' };
                     return;
                 }
                 const streak = highlights.streaks.get(key);
@@ -1906,8 +1936,17 @@
             window.open(GOOGLE_SHEETS_CSV_URL, '_blank', 'noopener');
         }
 
+        // WSOQP banner: only in December, always for the real current year (not the selected filter).
+        function updateWsoqpBanner(now) {
+            const d = now || new Date();
+            const banner = $('wsoqpBanner');
+            $('wsoqpYear').textContent = d.getFullYear();
+            banner.hidden = d.getMonth() !== 11;
+        }
+
         // Initialize
         async function init() {
+            updateWsoqpBanner();
             $('loading').style.display = 'block';
             $('error').style.display = 'none';
             try {
