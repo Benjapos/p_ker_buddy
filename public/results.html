@@ -1399,8 +1399,10 @@
                     const isSplit = result.split && result.split.toLowerCase() === 'true';
                     const winValue = isSplit ? 0.5 : 1; // Half win for split pots
 
+                    const credited = new Set(); // each player scores at most once per game
                     winners.forEach(winner => {
-                        if (winner && winner !== '?') {
+                        if (winner && winner !== '?' && !credited.has(nameKey(winner))) {
+                            credited.add(nameKey(winner));
                             playerWins[winner] = (playerWins[winner] || 0) + winValue;
                         }
                     });
@@ -1409,7 +1411,7 @@
                     if (isSplit && result.notes) {
                         // Look for "split with [Name]" pattern in notes
                         const splitMatch = result.notes.match(/split with (\w+)/i);
-                        if (splitMatch) {
+                        if (splitMatch && !credited.has(nameKey(splitMatch[1]))) {
                             const otherParticipant = splitMatch[1];
                             playerWins[otherParticipant] = (playerWins[otherParticipant] || 0) + 0.5;
                         }
