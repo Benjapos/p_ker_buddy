@@ -836,7 +836,7 @@
                     </table>
                 </div>
                 <p class="panel-empty" id="standingsEmpty" style="display: none;">No games in this period. Select another year above.</p>
-                <p class="scoring-note"><strong>Scoring:</strong> a solo win counts as 1 win. In a split pot, each winner gets 0.5 wins. Win rate = wins &divide; games played &times; 100. Players are ranked by wins, then by win rate.</p>
+                <p class="scoring-note"><strong>Scoring:</strong> a solo win counts as 1 win. In a two-way split pot, each winner gets 0.5 wins. If more than two players split, the 1 win is shared equally between them (for example, 0.25 each for four players). Win rate = wins &divide; games played &times; 100. Players are ranked by wins, then by win rate.</p>
             </section>
 
             <!-- Game history -->
@@ -1397,25 +1397,30 @@
                 if (result.winners && result.winners.trim() !== '' && result.winners !== '?') {
                     const winners = result.winners.split(',').map(w => w.trim());
                     const isSplit = result.split && result.split.toLowerCase() === 'true';
-                    const winValue = isSplit ? 0.5 : 1; // Half win for split pots
 
-                    const credited = new Set(); // each player scores at most once per game
+                    // Everyone sharing the pot, each counted once per game.
+                    const sharers = [];
+                    const credited = new Set();
                     winners.forEach(winner => {
                         if (winner && winner !== '?' && !credited.has(nameKey(winner))) {
                             credited.add(nameKey(winner));
-                            playerWins[winner] = (playerWins[winner] || 0) + winValue;
+                            sharers.push(winner);
                         }
                     });
 
-                    // For split pots, also give 0.5 wins to the other participant mentioned in notes
+                    // For split pots, the other participant mentioned in notes shares the pot too
                     if (isSplit && result.notes) {
                         // Look for "split with [Name]" pattern in notes
                         const splitMatch = result.notes.match(/split with (\w+)/i);
                         if (splitMatch && !credited.has(nameKey(splitMatch[1]))) {
-                            const otherParticipant = splitMatch[1];
-                            playerWins[otherParticipant] = (playerWins[otherParticipant] || 0) + 0.5;
+                            sharers.push(splitMatch[1]);
                         }
                     }
+
+                    // A solo/non-split win is 1 point. A split pot is worth 1 point in total,
+                    // divided equally (2 people: 0.5 each, 4 people: 0.25 each).
+                    const winValue = isSplit && sharers.length > 0 ? 1 / sharers.length : 1;
+                    sharers.forEach(p => { playerWins[p] = (playerWins[p] || 0) + winValue; });
                 }
 
                 // Count total games (from individual player columns + winners)
@@ -1444,11 +1449,13 @@
 
             // Create ranking array - include all players who have participated
             const allPlayers = new Set([...Object.keys(playerWins), ...Object.keys(playerGames)]);
+            // Round away floating-point dust from thirds etc. so ties and equality checks stay exact.
+            const round = n => Math.round(n * 1e6) / 1e6;
             const rankings = Array.from(allPlayers).map(player => ({
                 player: player,
-                wins: playerWins[player] || 0,
+                wins: round(playerWins[player] || 0),
                 games: playerGames[player] || 0,
-                winRate: playerGames[player] ? ((playerWins[player] || 0) / playerGames[player] * 100).toFixed(1) : '0.0'
+                winRate: playerGames[player] ? (round(playerWins[player] || 0) / playerGames[player] * 100).toFixed(1) : '0.0'
             }));
 
 
@@ -1644,6 +1651,12 @@
             }));
 
             return { latest, streaks, crown, form, notes };
+        }
+
+        // 4 -> "4.0", 0.5 -> "0.5", 0.25 -> "0.25", 1/3 -> "0.33"
+        function formatWins(w) {
+            const s = w.toFixed(2);
+            return s.endsWith('0') ? s.slice(0, -1) : s;
         }
 
         function formatWinsBehind(gap) {
@@ -1946,7 +1959,7 @@
                 row.innerHTML = `
                     <td class="c-rank">${rankCell}</td>
                     <td class="c-player"><span class="avatar" aria-hidden="true">${esc(initial.toUpperCase())}</span><span class="pname-wrap"><span class="pname">${esc(rank.player)}</span>${placingHtml}</span></td>
-                    <td class="c-num wins">${rank.wins.toFixed(1)}</td>
+                    <td class="c-num wins">${formatWins(rank.wins)}</td>
                     <td class="c-num">${rank.games}</td>
                     <td class="c-rate">${rateCell}</td>
                     <td class="c-badge">${badgeCell}</td>
